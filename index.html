@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline Tool: Photo Editor + AI Chat</title>
+<style>
+  :root{
+    --bg:#111317; --panel:#1b1e24; --accent:#4f8cff; --text:#f1f1f1; --muted:#9aa0ab;
+    --border:#2a2e37;
+  }
+  * { box-sizing:border-box; }
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    min-height:100vh;
+  }
+  header{
+    padding:14px 16px; border-bottom:1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  header h1{ font-size:17px; margin:0; }
+  nav{ display:flex; border-bottom:1px solid var(--border); }
+  nav button{
+    flex:1; padding:12px; background:none; border:none; color:var(--muted);
+    font-size:15px; font-weight:600; cursor:pointer; border-bottom:2px solid transparent;
+  }
+  nav button.active{ color:var(--text); border-bottom:2px solid var(--accent); }
+  .tab{ display:none; padding:16px; }
+  .tab.active{ display:block; }
+
+  /* ---- Photo editor ---- */
+  .canvas-wrap{
+    width:100%; display:flex; justify-content:center; background:#000;
+    border-radius:10px; overflow:hidden; margin-bottom:14px; min-height:200px;
+    align-items:center;
+  }
+  canvas{ max-width:100%; touch-action:none; }
+  .row{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .row button{
+    background:var(--panel); border:1px solid var(--border); color:var(--text);
+    padding:9px 12px; border-radius:8px; font-size:14px; cursor:pointer;
+  }
+  .row button:active{ background:#262a32; }
+  label.field{ display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input[type=range]{ width:100%; }
+  input[type=text], input[type=color], input[type=number]{
+    width:100%; padding:9px; background:var(--panel); border:1px solid var(--border);
+    color:var(--text); border-radius:8px; font-size:14px;
+  }
+  .file-input{
+    display:block; width:100%; padding:12px; text-align:center; background:var(--panel);
+    border:1px dashed var(--border); border-radius:8px; margin-bottom:12px; cursor:pointer;
+  }
+  .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .hint{ font-size:12px; color:var(--muted); margin-top:4px; }
+
+  /* ---- Chat ---- */
+  #chatLog{
+    height:50vh; overflow-y:auto; border:1px solid var(--border); border-radius:10px;
+    padding:10px; margin-bottom:10px; background:var(--panel);
+  }
+  .msg{ margin-bottom:10px; line-height:1.4; }
+  .msg b{ color:var(--accent); }
+  .chatRow{ display:flex; gap:8px; }
+  .chatRow input{ flex:1; }
+  .chatRow button{
+    background:var(--accent); color:#fff; border:none; border-radius:8px;
+    padding:0 16px; font-weight:600; cursor:pointer;
+  }
+  #loadStatus{ font-size:13px; color:var(--muted); margin-bottom:10px; min-height:18px; }
+  progress{ width:100%; height:8px; margin-bottom:10px; }
+  .warn{
+    background:#2a1f12; border:1px solid #6b4a1a; color:#ffcf8a;
+    padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:12px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🛠️ Offline Tool</h1>
+</header>
+
+<nav>
+  <button class="active" data-tab="photo">📷 Photo Editor</button>
+  <button data-tab="chat">💬 AI Chat</button>
+</nav>
+
+<!-- ================= PHOTO EDITOR ================= -->
+<div class="tab active" id="tab-photo">
+
+  <label class="file-input" for="imgInput">📁 Chobi select koro (tap korো)</label>
+  <input type="file" id="imgInput" accept="image/*" style="display:none">
+
+  <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
+
+  <div class="row">
+    <button id="rotL">⟲ Rotate Left</button>
+    <button id="rotR">⟳ Rotate Right</button>
+    <button id="flipH">⇋ Flip H</button>
+    <button id="flipV">⇵ Flip V</button>
+    <button id="resetBtn">↺ Reset</button>
+  </div>
+
+  <label class="field">Brightness</label>
+  <input type="range" id="brightness" min="0" max="200" value="100">
+
+  <label class="field">Contrast</label>
+  <input type="range" id="contrast" min="0" max="200" value="100">
+
+  <label class="field">Saturation</label>
+  <input type="range" id="saturate" min="0" max="200" value="100">
+
+  <label class="field">Blur</label>
+  <input type="range" id="blur" min="0" max="10" value="0" step="0.5">
+
+  <div class="row">
+    <button data-filter="none">Normal</button>
+    <button data-filter="grayscale">B/W</button>
+    <button data-filter="sepia">Sepia</button>
+    <button data-filter="invert">Invert</button>
+  </div>
+
+  <label class="field">Text likhte chaile (overlay)</label>
+  <div class="grid2">
+    <input type="text" id="textInput" placeholder="Tomar text...">
+    <input type="color" id="textColor" value="#ffffff">
+  </div>
+  <label class="field">Text size</label>
+  <input type="range" id="textSize" min="10" max="150" value="40">
+  <div class="row">
+    <button id="addTextBtn">➕ Add Text (center e boshbe)</button>
+  </div>
+  <p class="hint">Text add korar por canvas e touch kore drag kore shoriye jete paro.</p>
+
+  <div class="row">
+    <button id="downloadBtn" style="background:var(--accent);color:#fff;flex:1;">⬇️ Download Image</button>
+  </div>
+</div>
+
+<!-- ================= AI CHAT ================= -->
+<div class="tab" id="tab-chat">
+  <div class="warn">
+    ⚠️ Eita Gemini na — ekta choto, local model (Llama-3.2-1B) jeta tomar phone/browser e e chole.
+    Prothombar "Load Model" korte <b>internet lagbe</b> (model file ~700MB-1GB download hobe).
+    Tarpor browser cache theke offline e chalano jabe (shei browser e, shei device e).
+    Full Gemini-level capability eta dibe na — eta basic question-answer er jonno.
+  </div>
+
+  <div class="row">
+    <button id="loadModelBtn" style="background:var(--accent);color:#fff;flex:1;">⬇️ Load Model</button>
+  </div>
+  <div id="loadStatus">Model load kora hoynai.</div>
+  <progress id="loadProgress" value="0" max="100" style="display:none;"></progress>
+
+  <div id="chatLog"></div>
+
+  <div class="chatRow">
+    <input type="text" id="chatInput" placeholder="Kichu jiggesh koro..." disabled>
+    <button id="sendBtn" disabled>Send</button>
+  </div>
+</div>
+
+<script>
+/* =================== PHOTO EDITOR =================== */
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let img = new Image();
+let rotation = 0, flipHstate = 1, flipVstate = 1;
+let textLayers = []; // {text,color,size,x,y}
+let draggingIdx = -1;
+
+document.getElementById('imgInput').addEventListener('change', e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev=>{
+    img = new Image();
+    img.onload = ()=>{
+      rotation=0; flipHstate=1; flipVstate=1; textLayers=[];
+      resizeCanvasToImage();
+      draw();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+function resizeCanvasToImage(){
+  const max = 1000;
+  let w = img.width, h = img.height;
+  if(w > max || h > max){
+    const scale = Math.min(max/w, max/h);
+    w = w*scale; h = h*scale;
+  }
+  if(rotation % 180 !== 0){ canvas.width = h; canvas.height = w; }
+  else { canvas.width = w; canvas.height = h; }
+}
+
+function currentFilterString(){
+  const b = document.getElementById('brightness').value;
+  const c = document.getElementById('contrast').value;
+  const s = document.getElementById('saturate').value;
+  const bl = document.getElementById('blur').value;
+  let extra = canvas.dataset.extraFilter || 'none';
+  let filters = `brightness(${b}%) contrast(${c}%) saturate(${s}%) blur(${bl}px)`;
+  if(extra === 'grayscale') filters += ' grayscale(100%)';
+  if(extra === 'sepia') filters += ' sepia(100%)';
+  if(extra === 'invert') filters += ' invert(100%)';
+  return filters;
+}
+
+function draw(){
+  if(!img.src) return;
+  ctx.save();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.filter = currentFilterString();
+  ctx.translate(canvas.width/2, canvas.height/2);
+  ctx.rotate(rotation * Math.PI/180);
+  ctx.scale(flipHstate, flipVstate);
+  const w = (rotation%180!==0) ? canvas.height : canvas.width;
+  const h = (rotation%180!==0) ? canvas.width : canvas.height;
+  ctx.drawImage(img, -w/2, -h/2, w, h);
+  ctx.restore();
+
+  ctx.filter = 'none';
+  textLayers.forEach(t=>{
+    ctx.fillStyle = t.color;
+    ctx.font = `bold ${t.size}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(t.text, t.x, t.y);
+  });
+}
+
+['brightness','contrast','saturate','blur'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', draw);
+});
+document.querySelectorAll('[data-filter]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    canvas.dataset.extraFilter = btn.dataset.filter;
+    draw();
+  });
+});
+
+document.getElementById('rotL').onclick = ()=>{ rotation=(rotation-90+360)%360; resizeCanvasToImage(); draw(); };
+document.getElementById('rotR').onclick = ()=>{ rotation=(rotation+90)%360; resizeCanvasToImage(); draw(); };
+document.getElementById('flipH').onclick = ()=>{ flipHstate*=-1; draw(); };
+document.getElementById('flipV').onclick = ()=>{ flipVstate*=-1; draw(); };
+document.getElementById('resetBtn').onclick = ()=>{
+  rotation=0; flipHstate=1; flipVstate=1; textLayers=[];
+  ['brightness','contrast','saturate'].forEach(id=>document.getElementById(id).value=100);
+  document.getElementById('blur').value=0;
+  canvas.dataset.extraFilter='none';
+  resizeCanvasToImage();
+  draw();
+};
+
+document.getElementById('addTextBtn').onclick = ()=>{
+  const text = document.getElementById('textInput').value.trim();
+  if(!text) return;
+  textLayers.push({
+    text,
+    color: document.getElementById('textColor').value,
+    size: parseInt(document.getElementById('textSize').value),
+    x: canvas.width/2,
+    y: canvas.height/2
+  });
+  draw();
+};
+
+function getPos(e){
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (canvas.width/rect.width),
+    y: (clientY - rect.top) * (canvas.height/rect.height)
+  };
+}
+function startDrag(e){
+  const p = getPos(e);
+  for(let i=textLayers.length-1;i>=0;i--){
+    const t = textLayers[i];
+    if(Math.abs(p.x-t.x) < t.size*2 && Math.abs(p.y-t.y) < t.size){ draggingIdx=i; return; }
+  }
+}
+function moveDrag(e){
+  if(draggingIdx===-1) return;
+  e.preventDefault();
+  const p = getPos(e);
+  textLayers[draggingIdx].x = p.x;
+  textLayers[draggingIdx].y = p.y;
+  draw();
+}
+function endDrag(){ draggingIdx=-1; }
+canvas.addEventListener('mousedown', startDrag);
+canvas.addEventListener('mousemove', moveDrag);
+canvas.addEventListener('mouseup', endDrag);
+canvas.addEventListener('touchstart', startDrag);
+canvas.addEventListener('touchmove', moveDrag, {passive:false});
+canvas.addEventListener('touchend', endDrag);
+
+document.getElementById('downloadBtn').onclick = ()=>{
+  if(!img.src){ alert('Age ekta chobi select koro.'); return; }
+  const link = document.createElement('a');
+  link.download = 'edited-photo.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+};
+
+/* =================== TAB SWITCH =================== */
+document.querySelectorAll('nav button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* =================== AI CHAT (WebLLM) =================== */
+let engine = null;
+let chatHistory = [];
+
+document.getElementById('loadModelBtn').onclick = async ()=>{
+  const statusEl = document.getElementById('loadStatus');
+  const progEl = document.getElementById('loadProgress');
+  const btn = document.getElementById('loadModelBtn');
+  btn.disabled = true;
+  progEl.style.display = 'block';
+  statusEl.textContent = 'Library load hocche...';
+  try{
+    const webllm = await import("https://esm.run/@mlc-ai/web-llm");
+    const initProgressCallback = (report)=>{
+      statusEl.textContent = report.text || 'Loading...';
+      if(typeof report.progress === 'number'){
+        progEl.value = Math.round(report.progress*100);
+      }
+    };
+    engine = await webllm.CreateMLCEngine(
+      "Llama-3.2-1B-Instruct-q4f16_1-MLC",
+      { initProgressCallback }
+    );
+    statusEl.textContent = '✅ Model ready! Ekhon offline e o chat korte parba (shei device e).';
+    progEl.style.display = 'none';
+    document.getElementById('chatInput').disabled = false;
+    document.getElementById('sendBtn').disabled = false;
+    btn.textContent = '✅ Model Loaded';
+  }catch(err){
+    console.error(err);
+    statusEl.textContent = '❌ Load fail holo. Internet check koro, abar try koro. (' + err.message + ')';
+    btn.disabled = false;
+  }
+};
+
+function appendMsg(sender, text){
+  const log = document.getElementById('chatLog');
+  const div = document.createElement('div');
+  div.className = 'msg';
+  div.innerHTML = `<b>${sender}:</b> ${text}`;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+  return div;
+}
+
+async function sendMessage(){
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if(!text || !engine) return;
+  input.value = '';
+  appendMsg('Tumi', text);
+  chatHistory.push({role:'user', content:text});
+
+  const replyDiv = appendMsg('AI', '...');
+  try{
+    const stream = await engine.chat.completions.create({
+      messages: chatHistory,
+      stream: true
+    });
+    let fullReply = '';
+    for await (const chunk of stream){
+      const delta = chunk.choices[0]?.delta?.content || '';
+      fullReply += delta;
+      replyDiv.innerHTML = `<b>AI:</b> ${fullReply}`;
+      document.getElementById('chatLog').scrollTop = 999999;
+    }
+    chatHistory.push({role:'assistant', content:fullReply});
+  }catch(err){
+    replyDiv.innerHTML = `<b>AI:</b> ❌ Error: ${err.message}`;
+  }
+}
+
+document.getElementById('sendBtn').onclick = sendMessage;
+document.getElementById('chatInput').addEventListener('keydown', e=>{
+  if(e.key === 'Enter') sendMessage();
+});
+</script>
+</body>
+</html>
